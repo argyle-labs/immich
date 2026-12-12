@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Value};
+use serde_json::Value;
 
 pub struct Reply {
     status: u16,
@@ -49,15 +49,9 @@ pub fn serve(
                     })
                     .and_then(|h| h[1].as_str().map(String::from))
             });
-            let raw: Vec<u8> = req["body"]
-                .as_array()
-                .map(|b| {
-                    b.iter()
-                        .filter_map(|x| x.as_u64())
-                        .map(|x| x as u8)
-                        .collect()
-                })
-                .unwrap_or_default();
+            let raw = serde_json::from_value::<plugin_toolkit::abi::HttpRequest>(req.clone())
+                .unwrap()
+                .body;
             let sent: Value = serde_json::from_slice(&raw).unwrap_or(Value::Null);
             let reply = route(&method, &path, &sent);
             log.lock().unwrap().push(Call {
@@ -71,7 +65,14 @@ pub fn serve(
             } else {
                 reply.body.to_string().into_bytes()
             };
-            Ok(json!({"status": reply.status, "headers": [], "body": bytes}).to_string())
+            Ok(
+                plugin_toolkit::serde_json::to_string(&plugin_toolkit::abi::HttpResponse {
+                    status: reply.status,
+                    headers: vec![],
+                    body: bytes,
+                })
+                .unwrap(),
+            )
         }),
         body,
     );
