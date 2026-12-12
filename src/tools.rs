@@ -36,7 +36,7 @@ pub async fn connect(name: &str) -> Result<Immich> {
 
 #[orca_struct(args)]
 pub struct EndpointArgs {
-    /// Registered immich endpoint name.
+    #[orca(description = "Registered immich endpoint name.")]
     #[arg(long)]
     pub name: String,
 }
@@ -69,8 +69,13 @@ pub async fn status_of(c: &Immich) -> Result<StatusReport> {
     })
 }
 
-/// Server reachability, version, and instance-wide asset counts.
-#[orca_tool(domain = "immich", verb = "status", role = "read")]
+#[orca_tool(
+    id = "01a26803-a001-781f-8065-7af74839f016",
+    domain = "immich",
+    verb = "status",
+    role = "read",
+    description = "Server reachability, version, and instance-wide asset counts."
+)]
 async fn immich_status(args: EndpointArgs, _ctx: &ToolCtx) -> Result<StatusReport> {
     status_of(&connect(&args.name).await?).await
 }
@@ -86,8 +91,13 @@ pub struct AssetStatsReport {
     pub trashed_total: u64,
 }
 
-/// Asset counts owned by the API key's user, active and trashed.
-#[orca_tool(domain = "immich", verb = "assets.stats", role = "read")]
+#[orca_tool(
+    id = "01a26803-a001-7022-8b84-8cc8e783840d",
+    domain = "immich",
+    verb = "assets.stats",
+    role = "read",
+    description = "Asset counts owned by the API key's user, active and trashed."
+)]
 async fn immich_assets_stats(args: EndpointArgs, _ctx: &ToolCtx) -> Result<AssetStatsReport> {
     let c = connect(&args.name).await?;
     let active = c.asset_statistics(false).await?;
@@ -109,7 +119,7 @@ pub struct TrashedAsset {
     pub original_file_name: String,
     pub original_path: Option<String>,
     pub owner_id: Option<String>,
-    /// Base64 SHA1, as Immich reports it.
+    #[orca(description = "Base64 SHA1, as Immich reports it.")]
     pub checksum: String,
     pub updated_at: Option<String>,
 }
@@ -124,16 +134,21 @@ pub struct TrashList {
 
 #[orca_struct(args)]
 pub struct TrashListArgs {
-    /// Registered immich endpoint name.
+    #[orca(description = "Registered immich endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Maximum assets returned. Default 10000.
+    #[orca(description = "Maximum assets returned. Default 10000.")]
     #[arg(long)]
     pub limit: Option<usize>,
 }
 
-/// Trashed assets visible to the API key's user (excludes locked-folder assets).
-#[orca_tool(domain = "immich", verb = "trash.list", role = "read")]
+#[orca_tool(
+    id = "01a26803-a001-70e6-ad40-3de4fe28e89d",
+    domain = "immich",
+    verb = "trash.list",
+    role = "read",
+    description = "Trashed assets visible to the API key's user (excludes locked-folder assets)."
+)]
 async fn immich_trash_list(args: TrashListArgs, _ctx: &ToolCtx) -> Result<TrashList> {
     let limit = args.limit.unwrap_or(DEFAULT_TRASH_LIMIT);
     let (raw, truncated) = connect(&args.name).await?.trashed_assets(limit).await?;
@@ -158,9 +173,9 @@ async fn immich_trash_list(args: TrashListArgs, _ctx: &ToolCtx) -> Result<TrashL
 #[orca_struct]
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckInput {
-    /// Caller identifier (path or id) echoed back in the report.
+    #[orca(description = "Caller identifier (path or id) echoed back in the report.")]
     pub id: String,
-    /// SHA1 of the file, hex or base64.
+    #[orca(description = "SHA1 of the file, hex or base64.")]
     pub sha1: String,
 }
 
@@ -180,10 +195,10 @@ pub fn parse_check_input(s: &str) -> std::result::Result<CheckInput, String> {
 
 #[orca_struct(args)]
 pub struct AssetsCheckArgs {
-    /// Registered immich endpoint name.
+    #[orca(description = "Registered immich endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Precomputed `<id>=<sha1>` or `{"id":..,"sha1":..}`. Repeatable.
+    #[orca(description = "Precomputed `<id>=<sha1>` or `{\"id\":..,\"sha1\":..}`. Repeatable.")]
     #[arg(long = "item", value_parser = parse_check_input, action = clap::ArgAction::Append)]
     #[serde(default)]
     pub items: Vec<CheckInput>,
@@ -191,19 +206,19 @@ pub struct AssetsCheckArgs {
 
 #[orca_struct(args)]
 pub struct AssetsScanArgs {
-    /// Registered immich endpoint name.
+    #[orca(description = "Registered immich endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Directory on this member under one of the endpoint's `scan_roots`.
+    #[orca(description = "Directory on this member under one of the endpoint's `scan_roots`.")]
     #[arg(long)]
     pub path: String,
-    /// Files hashed in parallel, 1-16. Default 4.
+    #[orca(description = "Files hashed in parallel, 1-16. Default 4.")]
     #[arg(long)]
     pub concurrency: Option<usize>,
-    /// Maximum files walked, up to 1000000. Default 100000.
+    #[orca(description = "Maximum files walked, up to 1000000. Default 100000.")]
     #[arg(long)]
     pub max_files: Option<usize>,
-    /// Overall time budget in seconds, up to 3600. Default 3600.
+    #[orca(description = "Overall time budget in seconds, up to 3600. Default 3600.")]
     #[arg(long)]
     pub timeout_secs: Option<u64>,
 }
@@ -306,8 +321,13 @@ pub fn ensure_enabled(name: &str, enabled: bool) -> Result<()> {
     Ok(())
 }
 
-/// Which items are already in Immich, by SHA1, flagging those only present in trash.
-#[orca_tool(domain = "immich", verb = "assets.check", role = "read")]
+#[orca_tool(
+    id = "01a26803-a001-79fa-8d69-04ac6182ce0c",
+    domain = "immich",
+    verb = "assets.check",
+    role = "read",
+    description = "Which items are already in Immich, by SHA1, flagging those only present in trash."
+)]
 async fn immich_assets_check(args: AssetsCheckArgs, _ctx: &ToolCtx) -> Result<AssetsCheckReport> {
     if args.items.is_empty() {
         bail!("pass at least one --item");
@@ -367,8 +387,13 @@ async fn run_scan(args: AssetsScanArgs, cancel: scan::Cancel) -> Result<AssetsCh
     Ok(report)
 }
 
-/// Walk a member directory, hash media, and check which files are already in Immich.
-#[orca_tool(domain = "immich", verb = "assets.scan", role = "admin")]
+#[orca_tool(
+    id = "01a26803-a001-7668-99c9-bbe7fe2730b7",
+    domain = "immich",
+    verb = "assets.scan",
+    role = "admin",
+    description = "Walk a member directory, hash media, and check which files are already in Immich."
+)]
 async fn immich_assets_scan(args: AssetsScanArgs, _ctx: &ToolCtx) -> Result<AssetsCheckReport> {
     let cancel = scan::Cancel::default();
     let _guard = scan::CancelOnDrop(cancel.clone());
