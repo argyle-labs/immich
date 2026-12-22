@@ -153,7 +153,9 @@ impl Immich {
     }
 
     async fn send<T: DeserializeOwned>(&self, req: RequestBuilder) -> Result<T, ImmichError> {
-        let mut key = HeaderValue::from_str(&self.api_key)
+        let mut key = self
+            .api_key
+            .parse::<HeaderValue>()
             .map_err(|_| ImmichError::Http("invalid api key".into()))?;
         key.set_sensitive(true);
         let resp = req
