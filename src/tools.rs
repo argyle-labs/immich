@@ -35,7 +35,7 @@ pub async fn connect(name: &str) -> Result<Immich> {
 }
 
 #[orca_struct(args)]
-pub struct EndpointArgs {
+pub struct ImmichEndpointArgs {
     #[orca(description = "Registered immich endpoint name.")]
     #[arg(long)]
     pub name: String,
@@ -76,7 +76,7 @@ pub async fn status_of(c: &Immich) -> Result<StatusReport> {
     role = "read",
     description = "Server reachability, version, and instance-wide asset counts."
 )]
-async fn immich_status(args: EndpointArgs, _ctx: &ToolCtx) -> Result<StatusReport> {
+async fn immich_status(args: ImmichEndpointArgs, _ctx: &ToolCtx) -> Result<StatusReport> {
     status_of(&connect(&args.name).await?).await
 }
 
@@ -98,7 +98,7 @@ pub struct AssetStatsReport {
     role = "read",
     description = "Asset counts owned by the API key's user, active and trashed."
 )]
-async fn immich_assets_stats(args: EndpointArgs, _ctx: &ToolCtx) -> Result<AssetStatsReport> {
+async fn immich_assets_stats(args: ImmichEndpointArgs, _ctx: &ToolCtx) -> Result<AssetStatsReport> {
     let c = connect(&args.name).await?;
     let active = c.asset_statistics(false).await?;
     let trashed = c.asset_statistics(true).await?;
@@ -234,7 +234,7 @@ pub struct PresentAsset {
 
 #[orca_struct]
 #[derive(Debug, Clone, PartialEq)]
-pub struct CheckFailure {
+pub struct ImmichCheckFailure {
     pub id: String,
     pub error: String,
 }
@@ -249,7 +249,7 @@ pub struct AssetsCheckReport {
     pub truncated: bool,
     pub present: Vec<PresentAsset>,
     pub missing: Vec<CheckInput>,
-    pub failures: Vec<CheckFailure>,
+    pub failures: Vec<ImmichCheckFailure>,
 }
 
 pub fn classify(inputs: &[CheckInput], results: Vec<CheckResult>) -> AssetsCheckReport {
@@ -267,11 +267,11 @@ pub fn classify(inputs: &[CheckInput], results: Vec<CheckResult>) -> AssetsCheck
                 trashed: r.is_trashed.unwrap_or(false),
             }),
             Some(r) if r.action == "accept" => missing.push(input.clone()),
-            Some(r) => failures.push(CheckFailure {
+            Some(r) => failures.push(ImmichCheckFailure {
                 id: input.id.clone(),
                 error: format!("{} {}", r.action, r.reason.as_deref().unwrap_or("")),
             }),
-            None => failures.push(CheckFailure {
+            None => failures.push(ImmichCheckFailure {
                 id: input.id.clone(),
                 error: "no result returned".into(),
             }),
@@ -359,10 +359,10 @@ async fn run_scan(args: AssetsScanArgs, cancel: scan::Cancel) -> Result<AssetsCh
         bail!("scan cancelled");
     }
     let id_of = |rel: &Path| root.join(rel).display().to_string();
-    let mut failures: Vec<CheckFailure> = walk
+    let mut failures: Vec<ImmichCheckFailure> = walk
         .failures
         .iter()
-        .map(|(p, error)| CheckFailure {
+        .map(|(p, error)| ImmichCheckFailure {
             id: id_of(p),
             error: error.clone(),
         })
@@ -375,7 +375,7 @@ async fn run_scan(args: AssetsScanArgs, cancel: scan::Cancel) -> Result<AssetsCh
         let id = id_of(&rel);
         match hashed {
             Ok(sha1) => inputs.push(CheckInput { id, sha1 }),
-            Err(error) => failures.push(CheckFailure { id, error }),
+            Err(error) => failures.push(ImmichCheckFailure { id, error }),
         }
     }
     if cancel.is_cancelled() {

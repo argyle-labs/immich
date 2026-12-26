@@ -21,7 +21,7 @@ impl Reply {
 }
 
 #[derive(Debug, Clone)]
-pub struct Call {
+pub struct ImmichCall {
     pub method: String,
     pub path: String,
     pub api_key: Option<String>,
@@ -31,7 +31,7 @@ pub struct Call {
 pub fn serve(
     route: impl Fn(&str, &str, &Value) -> Reply + 'static,
     body: impl FnOnce(),
-) -> Vec<Call> {
+) -> Vec<ImmichCall> {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let log = seen.clone();
     plugin_toolkit::capsink::with_cap_sink(
@@ -54,7 +54,7 @@ pub fn serve(
                 .body;
             let sent: Value = serde_json::from_slice(&raw).unwrap_or(Value::Null);
             let reply = route(&method, &path, &sent);
-            log.lock().unwrap().push(Call {
+            log.lock().unwrap().push(ImmichCall {
                 method,
                 path,
                 api_key,

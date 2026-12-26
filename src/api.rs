@@ -98,7 +98,7 @@ struct CheckResponse {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(crate = "plugin_toolkit::serde", rename_all = "camelCase")]
-pub struct Asset {
+pub struct ImmichAsset {
     pub id: String,
     pub original_file_name: String,
     #[serde(default)]
@@ -130,7 +130,7 @@ struct SearchResponse {
 #[derive(Deserialize)]
 #[serde(crate = "plugin_toolkit::serde", rename_all = "camelCase")]
 struct SearchAssets {
-    items: Vec<Asset>,
+    items: Vec<ImmichAsset>,
     #[serde(default)]
     next_page: Option<String>,
 }
@@ -220,7 +220,10 @@ impl Immich {
         Ok(resp.results)
     }
 
-    pub async fn trashed_assets(&self, limit: usize) -> Result<(Vec<Asset>, bool), ImmichError> {
+    pub async fn trashed_assets(
+        &self,
+        limit: usize,
+    ) -> Result<(Vec<ImmichAsset>, bool), ImmichError> {
         let mut out = Vec::new();
         let mut page = 1;
         loop {
