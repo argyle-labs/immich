@@ -1,6 +1,6 @@
 [package]
 name = "immich"
-version = "0.1.0"
+version = "0.0.0"
 license = "LicenseRef-PolyForm-Strict-1.0.0"
 edition = "2021"
 description = "Self-hosted photo/video (multi-service) — orca service-backend"
