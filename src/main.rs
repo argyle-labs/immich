@@ -13,7 +13,6 @@ use plugin_toolkit::plugin::Plugin;
 
 fn main() -> plugin_toolkit::anyhow::Result<()> {
     Plugin::named("immich")
-        .version(env!("CARGO_PKG_VERSION"))
         .service(ImmichBackend::new("immich"))
         .tools(["immich."])
         .serve()
