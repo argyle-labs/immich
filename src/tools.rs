@@ -42,7 +42,7 @@ pub struct ImmichEndpointArgs {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct StatusReport {
     pub reachable: bool,
     pub version: String,
@@ -81,7 +81,7 @@ async fn immich_status(args: ImmichEndpointArgs, _ctx: &ToolCtx) -> Result<Statu
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct AssetStatsReport {
     pub images: u64,
     pub videos: u64,
@@ -113,7 +113,7 @@ async fn immich_assets_stats(args: ImmichEndpointArgs, _ctx: &ToolCtx) -> Result
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct TrashedAsset {
     pub id: String,
     pub original_file_name: String,
@@ -125,7 +125,7 @@ pub struct TrashedAsset {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct TrashList {
     pub count: usize,
     pub truncated: bool,
@@ -171,7 +171,7 @@ async fn immich_trash_list(args: TrashListArgs, _ctx: &ToolCtx) -> Result<TrashL
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct CheckInput {
     #[orca(description = "Caller identifier (path or id) echoed back in the report.")]
     pub id: String,
@@ -224,7 +224,7 @@ pub struct AssetsScanArgs {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct PresentAsset {
     pub id: String,
     pub sha1: String,
@@ -233,14 +233,14 @@ pub struct PresentAsset {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct ImmichCheckFailure {
     pub id: String,
     pub error: String,
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct AssetsCheckReport {
     pub checked: usize,
     pub present_count: usize,
