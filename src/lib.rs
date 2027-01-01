@@ -1,24 +1,19 @@
-//! immich service backend — Self-hosted photo/video (multi-service).
-//!
-//! Implements `ServiceBackend` so the generic `service.*` tools drive immich,
-//! and exposes read tools over the Immich API (`immich.status`,
-//! `immich.assets.check`, `immich.assets.stats`, `immich.trash.list`) and the admin
-//! `immich.assets.scan`.
 #![allow(clippy::disallowed_types)]
 
 pub mod api;
+pub mod instance;
 pub mod scan;
 pub mod tools;
 
 #[cfg(test)]
 mod testing;
 
-use plugin_toolkit::service::{
-    BoxFuture, Routes, Runtime, ServiceBackend, ServiceCapability, ServiceError, ServiceStatus,
+use plugin_toolkit::contract::diagnostics::{
+    DiagnoseArgs, DiagnosticsProvider, FindingKind, Severity,
 };
+use plugin_toolkit::contract::{BoxFuture, Finding};
+use plugin_toolkit::service::{Runtime, ServiceBackend, ServiceCapability};
 
-/// immich backend. Holds only the provider name; per-instance routes/creds
-/// come from the `Routes` the generic `service.*` tools hand each op.
 #[derive(Debug, Clone)]
 pub struct ImmichBackend {
     provider: &'static str,
@@ -35,9 +30,6 @@ impl ServiceBackend for ImmichBackend {
         self.provider
     }
 
-    /// Runtimes immich can be placed on. `service.deploy` hands the
-    /// `workload_spec` to a matching deploy target — this backend never
-    /// drives pct/docker itself (that mechanic lives in the deploy-target domain).
     fn runtimes(&self) -> Vec<Runtime> {
         vec![Runtime::Docker, Runtime::Podman, Runtime::Lxc, Runtime::Vm]
     }
@@ -56,36 +48,59 @@ impl ServiceBackend for ImmichBackend {
         2283
     }
 
-    /// In-workload paths holding config/data. This is ALL immich declares for
-    /// backup — the generic pluggable backup (tar for containers/LXC, PBS for
-    /// Proxmox guests when available) snapshots these. No backup/restore code
-    /// here; those are inherited from ServiceBackend's defaults.
     fn data_paths(&self) -> Vec<String> {
         vec!["/config".to_string()]
     }
+}
 
-    fn status<'a>(
-        &'a self,
-        instance: &'a str,
-        _routes: &'a Routes,
-    ) -> BoxFuture<'a, Result<ServiceStatus, ServiceError>> {
+const UNREACHABLE: &str = "unreachable";
+
+pub struct ImmichDiagnostics;
+
+pub fn health_finding(instance: &str, probe: Result<String, String>) -> Finding {
+    let (severity, cause) = match probe {
+        Ok(version) => (Severity::Ok, format!("immich {version} answers")),
+        Err(e) => (Severity::Crit, e),
+    };
+    Finding {
+        source: "immich".into(),
+        kind: UNREACHABLE.into(),
+        subject: instance.into(),
+        severity,
+        cause,
+        detail: String::new(),
+        remediation: Vec::new(),
+    }
+}
+
+async fn probe(instance: &instance::PluginInstanceOf) -> Result<String, String> {
+    let c = instance::connect_to(instance).map_err(|e| e.to_string())?;
+    let ping = c.ping().await.map_err(|e| e.to_string())?;
+    if ping.res != "pong" {
+        return Err(format!("ping answered `{}`", ping.res));
+    }
+    Ok(c.version().await.map_err(|e| e.to_string())?.semver())
+}
+
+impl DiagnosticsProvider for ImmichDiagnostics {
+    fn name(&self) -> &str {
+        "immich"
+    }
+
+    fn kinds(&self) -> Vec<FindingKind> {
+        vec![UNREACHABLE.into()]
+    }
+
+    fn diagnose(
+        &self,
+        _args: DiagnoseArgs,
+    ) -> BoxFuture<'_, plugin_toolkit::anyhow::Result<Vec<Finding>>> {
         Box::pin(async move {
-            let report = match tools::connect(instance).await {
-                Ok(c) => tools::status_of(&c).await,
-                Err(e) => Err(e),
-            };
-            Ok(match report {
-                Ok(r) => ServiceStatus {
-                    healthy: r.reachable,
-                    detail: format!("immich {}", r.version),
-                    info: Default::default(),
-                },
-                Err(e) => ServiceStatus {
-                    healthy: false,
-                    detail: e.to_string(),
-                    info: Default::default(),
-                },
-            })
+            let mut findings = Vec::new();
+            for i in instance::all()?.into_iter().filter(|i| i.enabled) {
+                findings.push(health_finding(&i.name, probe(&i).await));
+            }
+            Ok(findings)
         })
     }
 }
@@ -96,7 +111,21 @@ mod tests {
 
     #[test]
     fn declares_provider() {
-        let b = ImmichBackend::new("immich");
-        assert_eq!(b.provider(), "immich");
+        assert_eq!(ImmichBackend::new("immich").provider(), "immich");
+        assert_eq!(
+            ImmichDiagnostics.kinds(),
+            vec![FindingKind::from(UNREACHABLE)]
+        );
+    }
+
+    #[test]
+    fn health_finding_maps_probe() {
+        assert_eq!(
+            health_finding("a", Ok("3.3.5".into())).severity,
+            Severity::Ok
+        );
+        let bad = health_finding("a", Err("refused".into()));
+        assert_eq!(bad.severity, Severity::Crit);
+        assert_eq!(bad.cause, "refused");
     }
 }

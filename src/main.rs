@@ -1,19 +1,11 @@
-//! Dynamic (subprocess) entrypoint for the immich plugin.
-//!
-//! A single-facet `service` plugin: the [`Plugin`](plugin_toolkit::plugin::Plugin)
-//! builder registers the [`ServiceBackend`] and emits all the wire dispatch, so
-//! the plugin hand-writes no op strings and owns no runtime — it reaches orca
-//! only through the socket.
 plugin_toolkit::instrument::bootstrap!();
-
-#[allow(unused_imports)]
-use immich::tools as _;
-use immich::ImmichBackend;
-use plugin_toolkit::plugin::Plugin;
+use plugin_toolkit::plugin::PluginServer;
 
 fn main() -> plugin_toolkit::anyhow::Result<()> {
-    Plugin::named("immich")
-        .service(ImmichBackend::new("immich"))
+    PluginServer::named("immich", plugin_toolkit::plugin_version!())
+        .service(immich::ImmichBackend::new("immich"))
+        .diagnostics(immich::ImmichDiagnostics)
+        .instance_config::<immich::instance::ImmichInstance>()
         .tools(["immich."])
         .serve()
 }

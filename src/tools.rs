@@ -13,75 +13,14 @@ const DEFAULT_MAX_FILES: usize = 100_000;
 const MAX_SCAN_TIMEOUT_SECS: u64 = 3600;
 const DEFAULT_TRASH_LIMIT: usize = 10_000;
 
-#[endpoint_resource(plugin = "immich")]
-pub struct ImmichEndpoint {
-    pub name: String,
-    /// Immich API key, sent as `x-api-key`.
-    #[secret]
-    pub api_key: String,
-    /// Absolute directories `assets.scan` may read: a JSON array, or `:`-separated (paths containing `:` need the JSON form). Unset disables scanning.
-    pub scan_roots: Option<String>,
-    pub enabled: bool,
-}
-
-pub async fn connect(name: &str) -> Result<Immich> {
-    let row = endpoint_db::require(name)?;
-    if !row.enabled {
-        bail!("immich endpoint '{name}' is disabled");
-    }
-    let api_key = plugin_toolkit::secrets::resolve_scoped("immich", name, "api_key")?;
-    let base_url = route::resolve_reachable(name, &row.routes, false).await?;
-    Ok(Immich::new(&base_url, api_key.expose_secret()))
-}
-
-#[orca_struct(args)]
+#[orca::object(args)]
 pub struct ImmichEndpointArgs {
-    #[orca(description = "Registered immich endpoint name.")]
+    #[orca(description = "Immich instance name.")]
     #[arg(long)]
     pub name: String,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
-pub struct StatusReport {
-    pub reachable: bool,
-    pub version: String,
-    pub photos: Option<u64>,
-    pub videos: Option<u64>,
-    pub usage_bytes: Option<u64>,
-    pub statistics_error: Option<String>,
-}
-
-pub async fn status_of(c: &Immich) -> Result<StatusReport> {
-    let ping = c.ping().await?;
-    let version = c.version().await?.semver();
-    let (stats, statistics_error) = match c.server_statistics().await {
-        Ok(s) => (Some(s), None),
-        Err(e) => (None, Some(e.to_string())),
-    };
-    Ok(StatusReport {
-        reachable: ping.res == "pong",
-        version,
-        photos: stats.as_ref().map(|s| s.photos),
-        videos: stats.as_ref().map(|s| s.videos),
-        usage_bytes: stats.as_ref().map(|s| s.usage),
-        statistics_error,
-    })
-}
-
-#[orca_tool(
-    id = "01a26803-a001-781f-8065-7af74839f016",
-    domain = "immich",
-    verb = "status",
-    role = "read",
-    description = "Server reachability, version, and instance-wide asset counts."
-)]
-async fn immich_status(args: ImmichEndpointArgs, _ctx: &ToolCtx) -> Result<StatusReport> {
-    status_of(&connect(&args.name).await?).await
-}
-
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(eq)]
 pub struct AssetStatsReport {
     pub images: u64,
     pub videos: u64,
@@ -91,7 +30,7 @@ pub struct AssetStatsReport {
     pub trashed_total: u64,
 }
 
-#[orca_tool(
+#[orca::tool(
     id = "01a26803-a001-7022-8b84-8cc8e783840d",
     domain = "immich",
     verb = "assets.stats",
@@ -99,7 +38,7 @@ pub struct AssetStatsReport {
     description = "Asset counts owned by the API key's user, active and trashed."
 )]
 async fn immich_assets_stats(args: ImmichEndpointArgs, _ctx: &ToolCtx) -> Result<AssetStatsReport> {
-    let c = connect(&args.name).await?;
+    let c = crate::instance::connect(&args.name)?;
     let active = c.asset_statistics(false).await?;
     let trashed = c.asset_statistics(true).await?;
     Ok(AssetStatsReport {
@@ -112,8 +51,7 @@ async fn immich_assets_stats(args: ImmichEndpointArgs, _ctx: &ToolCtx) -> Result
     })
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(eq)]
 pub struct TrashedAsset {
     pub id: String,
     pub original_file_name: String,
@@ -124,17 +62,16 @@ pub struct TrashedAsset {
     pub updated_at: Option<String>,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(eq)]
 pub struct TrashList {
     pub count: usize,
     pub truncated: bool,
     pub assets: Vec<TrashedAsset>,
 }
 
-#[orca_struct(args)]
+#[orca::object(args)]
 pub struct TrashListArgs {
-    #[orca(description = "Registered immich endpoint name.")]
+    #[orca(description = "Immich instance name.")]
     #[arg(long)]
     pub name: String,
     #[orca(description = "Maximum assets returned. Default 10000.")]
@@ -142,7 +79,7 @@ pub struct TrashListArgs {
     pub limit: Option<usize>,
 }
 
-#[orca_tool(
+#[orca::tool(
     id = "01a26803-a001-70e6-ad40-3de4fe28e89d",
     domain = "immich",
     verb = "trash.list",
@@ -151,7 +88,9 @@ pub struct TrashListArgs {
 )]
 async fn immich_trash_list(args: TrashListArgs, _ctx: &ToolCtx) -> Result<TrashList> {
     let limit = args.limit.unwrap_or(DEFAULT_TRASH_LIMIT);
-    let (raw, truncated) = connect(&args.name).await?.trashed_assets(limit).await?;
+    let (raw, truncated) = crate::instance::connect(&args.name)?
+        .trashed_assets(limit)
+        .await?;
     let assets: Vec<TrashedAsset> = raw
         .into_iter()
         .map(|a| TrashedAsset {
@@ -170,8 +109,7 @@ async fn immich_trash_list(args: TrashListArgs, _ctx: &ToolCtx) -> Result<TrashL
     })
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(eq)]
 pub struct CheckInput {
     #[orca(description = "Caller identifier (path or id) echoed back in the report.")]
     pub id: String,
@@ -193,23 +131,23 @@ pub fn parse_check_input(s: &str) -> std::result::Result<CheckInput, String> {
     }
 }
 
-#[orca_struct(args)]
+#[orca::object(args)]
 pub struct AssetsCheckArgs {
-    #[orca(description = "Registered immich endpoint name.")]
+    #[orca(description = "Immich instance name.")]
     #[arg(long)]
     pub name: String,
     #[orca(description = "Precomputed `<id>=<sha1>` or `{\"id\":..,\"sha1\":..}`. Repeatable.")]
     #[arg(long = "item", value_parser = parse_check_input, action = clap::ArgAction::Append)]
-    #[serde(default)]
+    #[orca(default)]
     pub items: Vec<CheckInput>,
 }
 
-#[orca_struct(args)]
+#[orca::object(args)]
 pub struct AssetsScanArgs {
-    #[orca(description = "Registered immich endpoint name.")]
+    #[orca(description = "Immich instance name.")]
     #[arg(long)]
     pub name: String,
-    #[orca(description = "Directory on this member under one of the endpoint's `scan_roots`.")]
+    #[orca(description = "Directory on this member under one of the instance's `scan_roots`.")]
     #[arg(long)]
     pub path: String,
     #[orca(description = "Files hashed in parallel, 1-16. Default 4.")]
@@ -223,8 +161,7 @@ pub struct AssetsScanArgs {
     pub timeout_secs: Option<u64>,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(eq)]
 pub struct PresentAsset {
     pub id: String,
     pub sha1: String,
@@ -232,15 +169,13 @@ pub struct PresentAsset {
     pub trashed: bool,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(eq)]
 pub struct ImmichCheckFailure {
     pub id: String,
     pub error: String,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(eq)]
 pub struct AssetsCheckReport {
     pub checked: usize,
     pub present_count: usize,
@@ -314,14 +249,7 @@ pub fn reject_duplicate_ids(inputs: &[CheckInput]) -> Result<()> {
     Ok(())
 }
 
-pub fn ensure_enabled(name: &str, enabled: bool) -> Result<()> {
-    if !enabled {
-        bail!("immich endpoint '{name}' is disabled");
-    }
-    Ok(())
-}
-
-#[orca_tool(
+#[orca::tool(
     id = "01a26803-a001-79fa-8d69-04ac6182ce0c",
     domain = "immich",
     verb = "assets.check",
@@ -333,14 +261,12 @@ async fn immich_assets_check(args: AssetsCheckArgs, _ctx: &ToolCtx) -> Result<As
         bail!("pass at least one --item");
     }
     reject_duplicate_ids(&args.items)?;
-    check(&connect(&args.name).await?, &args.items).await
+    check(&crate::instance::connect(&args.name)?, &args.items).await
 }
 
 async fn run_scan(args: AssetsScanArgs, cancel: scan::Cancel) -> Result<AssetsCheckReport> {
-    let row = endpoint_db::require(&args.name)?;
-    ensure_enabled(&args.name, row.enabled)?;
-    let roots =
-        scan::parse_roots(row.scan_roots.as_deref().unwrap_or_default()).map_err(|e| anyhow!(e))?;
+    let instance = crate::instance::require(&args.name)?;
+    let roots = scan::parse_roots(&instance.config.scan_roots).map_err(|e| anyhow!(e))?;
     let target = scan::resolve_scan_root(Path::new(&args.path), &roots).map_err(|e| anyhow!(e))?;
     let lock = Arc::new(scan::ScanLock::acquire().ok_or_else(|| anyhow!("scan in progress"))?);
     let root_fd = Arc::new(target.open().map_err(|_| anyhow!(scan::OUTSIDE_ROOTS))?);
@@ -381,13 +307,13 @@ async fn run_scan(args: AssetsScanArgs, cancel: scan::Cancel) -> Result<AssetsCh
     if cancel.is_cancelled() {
         bail!("scan cancelled");
     }
-    let mut report = check(&connect(&args.name).await?, &inputs).await?;
+    let mut report = check(&crate::instance::connect_to(&instance)?, &inputs).await?;
     report.failures.extend(failures);
     report.truncated = walk.truncated;
     Ok(report)
 }
 
-#[orca_tool(
+#[orca::tool(
     id = "01a26803-a001-7668-99c9-bbe7fe2730b7",
     domain = "immich",
     verb = "assets.scan",
@@ -448,36 +374,9 @@ mod tests {
     }
 
     #[test]
-    fn disabled_endpoint_rejected() {
-        assert!(ensure_enabled("x", true).is_ok());
-        assert!(ensure_enabled("x", false).is_err());
-    }
-
-    #[test]
     fn duplicate_ids_rejected() {
         assert!(reject_duplicate_ids(&[input("a"), input("b")]).is_ok());
         assert!(reject_duplicate_ids(&[input("a"), input("a")]).is_err());
-    }
-
-    #[test]
-    fn status_survives_failing_statistics() {
-        use crate::testing::{block, serve, Reply};
-        serve(
-            |_, path, _| match path {
-                "/api/server/ping" => Reply::ok(serde_json::json!({"res": "pong"})),
-                "/api/server/version" => Reply::ok(
-                    serde_json::json!({"major": 3, "minor": 3, "patch": 5, "prerelease": null}),
-                ),
-                _ => Reply::status(403),
-            },
-            || {
-                let r = block(status_of(&Immich::new("http://immich.test", "k"))).unwrap();
-                assert!(r.reachable);
-                assert_eq!(r.version, "3.3.5");
-                assert_eq!(r.photos, None);
-                assert!(r.statistics_error.is_some());
-            },
-        );
     }
 
     #[test]

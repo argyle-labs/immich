@@ -81,21 +81,11 @@ pub fn is_media(path: &Path) -> bool {
             .is_some_and(|e| MEDIA_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
-pub fn parse_roots(roots: &str) -> Result<Vec<PathBuf>, String> {
-    let t = roots.trim();
-    let raw: Vec<String> = if t.starts_with('[') {
-        serde_json::from_str(t)
-            .map_err(|_| "scan_roots is not a JSON array of strings".to_string())?
-    } else {
-        t.split(':')
-            .map(str::trim)
-            .filter(|r| !r.is_empty())
-            .map(String::from)
-            .collect()
-    };
-    raw.into_iter()
+pub fn parse_roots(roots: &[String]) -> Result<Vec<PathBuf>, String> {
+    roots
+        .iter()
         .map(|r| {
-            let p = PathBuf::from(&r);
+            let p = PathBuf::from(r);
             if !p.is_absolute() {
                 return Err(format!("scan root '{r}' is not absolute"));
             }
@@ -385,18 +375,18 @@ mod tests {
             a.path().canonicalize().unwrap(),
             b.path().canonicalize().unwrap(),
         );
-        let colon = format!("{}: {} ::", a.path().display(), b.path().display());
-        assert_eq!(parse_roots(&colon).unwrap(), vec![ca.clone(), cb.clone()]);
-        let json = serde_json::to_string(&[a.path(), b.path()]).unwrap();
-        assert_eq!(parse_roots(&json).unwrap(), vec![ca, cb]);
-        assert!(parse_roots("relative/dir")
+        let roots = [
+            a.path().display().to_string(),
+            b.path().display().to_string(),
+        ];
+        assert_eq!(parse_roots(&roots).unwrap(), vec![ca, cb]);
+        assert!(parse_roots(&["relative/dir".into()])
             .unwrap_err()
             .contains("not absolute"));
-        assert!(parse_roots("/does/not/exist/xyz")
+        assert!(parse_roots(&["/does/not/exist/xyz".into()])
             .unwrap_err()
             .contains("cannot be resolved"));
-        assert!(parse_roots("[1]").is_err());
-        assert!(parse_roots("").unwrap().is_empty());
+        assert!(parse_roots(&[]).unwrap().is_empty());
     }
 
     #[test]
